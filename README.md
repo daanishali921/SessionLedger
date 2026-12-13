@@ -122,6 +122,13 @@ Each item counts in one total only. **Auction total**: the items that count at a
 price, and the rule in Options > Auction value lets it count). **Vendor total**: every other item, at vendor
 price. Gold looted is its own line and isn't in either. Per hour and "after repairs" go by gold plus both.
 History entries from before 1.3.1 kept gold and every item in both totals; they're greyed in the history.
+
+**Sold to a vendor.** Hover the vendor total once you've sold some of your loot to a vendor: the tooltip
+lists what's still in your bags, and a second tooltip beside it (away from the panel) lists what you've
+sold, in green. An item with some sold and some not is in both, with its counts. Only items looted in that
+run or session count; selling things you already had doesn't. An item sold to a vendor counts in the
+vendor total at its vendor price, even if it would count at auction, since that's what you got for it.
+Buying it back moves it back. Finished runs keep what was sold.
 Anything can be switched off: whole sections, single lines, the title, the edge tab and the section
 headings (`/sledger display`). A section with nothing left in it disappears.
 
@@ -221,4 +228,4 @@ a row in the Pages options.
 
 ## Tests
 From this folder, with Looti_by_D next to it: `python3 tests/run.py tests/ledger.lua ../Looti_by_D`
-(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 311 checks.
+(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 329 checks.

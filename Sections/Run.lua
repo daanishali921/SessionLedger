@@ -87,9 +87,56 @@ end
 function ns.TotalTooltip(tt, t, mode)
     local list, legacy = ns.Runs.Breakdown(t, mode)
     local v = ns.Runs.Values(t)
+    if mode == "vendor" and (v.vendorSold or 0) > 0 then
+        local sold = ns.Runs.Breakdown(t, "sold")
+        ns.VendorSplitTooltip(tt, list, 0, legacy, v.vendorTotal - v.vendorSold, sold, 0, v.vendorSold, v.vendorTotal)
+        return
+    end
     local title = mode == "auction" and "Auction total" or "Vendor total"
     local total = mode == "auction" and v.auctionTotal or v.vendorTotal
     ns.ItemsTooltip(tt, title, list, 0, legacy, total, mode)
+end
+
+-- The vendor total with some of it sold: what's still in your bags in the tooltip, and
+-- what's been sold to a vendor (in green) in a second tooltip beside it.
+function ns.VendorSplitTooltip(tt, left, leftCount, leftValue, leftTotal, sold, soldCount, soldValue, total)
+    local G = { 0.6, 0.6, 0.6 }
+    tt:SetText("Vendor total")
+    tt:AddLine("Still in bags", G[1], G[2], G[3])
+    ns.AddItemLines(tt, left, leftCount, leftValue)
+    tt:AddDoubleLine("Left", ns.MoneyShort(leftTotal), 1, 0.82, 0, 1, 0.82, 0)
+    tt:AddDoubleLine("Sold to vendor", ns.MoneyShort(soldValue), 0.13, 1, 0.13, 0.13, 1, 0.13)
+    tt:AddDoubleLine("Total", ns.MoneyShort(total), 1, 0.82, 0, 1, 0.82, 0)
+    ns.SoldSide(tt, sold, soldCount, 0, soldValue)
+end
+
+-- The second tooltip, beside the first and away from the panel. Hidden with it.
+local side, sideTT, sideOwner
+function ns.SoldSide(tt, items, restCount, restValue, total)
+    if not side then
+        side = CreateFrame("GameTooltip", "SessionLedgerSoldTooltip", UIParent, "GameTooltipTemplate")
+        side:SetScript("OnUpdate", function(self)
+            if not sideTT:IsShown() or (sideTT.GetOwner and sideTT:GetOwner() ~= sideOwner) then self:Hide() end
+        end)
+    end
+    sideTT, sideOwner = tt, tt.GetOwner and tt:GetOwner() or nil
+    side:SetOwner(UIParent, "ANCHOR_NONE")
+    side:SetText("Sold to vendor", 0.13, 1, 0.13)
+    local G = { 0.6, 0.6, 0.6 }
+    local shown, more, moreValue = ns.db.tooltipItems, restCount or 0, restValue or 0
+    for i, e in ipairs(items) do
+        if i > shown then more, moreValue = more + 1, moreValue + e.value
+        else
+            side:AddDoubleLine(ItemName(e.link) .. (e.qty > 1 and (" |cff999999x" .. e.qty .. "|r") or ""),
+                ns.MoneyShort(e.value), 1, 1, 1, 1, 1, 1)
+        end
+    end
+    if more > 0 or moreValue > 0 then side:AddDoubleLine(more > 0 and ("+" .. more .. " more") or "Earlier", ns.MoneyShort(moreValue), G[1], G[2], G[3], G[1], G[2], G[3]) end
+    side:AddDoubleLine("Sold", ns.MoneyShort(total), 0.13, 1, 0.13, 0.13, 1, 0.13)
+    side:ClearAllPoints()
+    if ns.Panel and ns.Panel.side == "RIGHT" then side:SetPoint("TOPRIGHT", tt, "TOPLEFT", -2, 0)
+    else side:SetPoint("TOPLEFT", tt, "TOPRIGHT", 2, 0) end
+    side:Show()
 end
 
 ns:RegisterSection({

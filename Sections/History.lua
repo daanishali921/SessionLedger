@@ -13,6 +13,7 @@ function ns.HistoryTooltip(tt, h)
     Line("Gold looted", ns.Money(h.gold))
     if h.split then
         Line("Vendor total", ns.Money(h.vendorTotal))
+        if (h.vendorSold or 0) > 0 then Line("   sold to vendor", ns.Money(h.vendorSold), { 0.13, 1, 0.13 }) end
         Line("Auction total", ns.Money(h.auctionTotal))
         Line("Total", ns.Money(h.total), { 1, 0.82, 0 })
     else -- from before 1.3.1: both totals had gold and every item in them
@@ -35,7 +36,7 @@ function ns.HistoryTooltip(tt, h)
         end
     end
     -- the most valuable items, as they were valued when it finished
-    local lists = h.split and { { h.topAuction, "Auction total" }, { h.topVendor, "Vendor total" } }
+    local lists = h.split and { { h.topAuction, "Auction total" }, { h.topVendor, (h.topSold and #h.topSold.items > 0) and "Vendor total, still in bags" or "Vendor total" } }
         or { { ns.Prices.HasTSM() and h.topAuction or h.topVendor, ns.Prices.HasTSM() and "Items (auction)" or "Items (vendor)" } }
     for _, l in ipairs(lists) do
         local top = l[1]
@@ -44,6 +45,9 @@ function ns.HistoryTooltip(tt, h)
             tt:AddLine(l[2], 1, 0.82, 0)
             ns.AddItemLines(tt, top.items, top.restCount, top.restValue)
         end
+    end
+    if h.split and h.topSold and #h.topSold.items > 0 then
+        ns.SoldSide(tt, h.topSold.items, h.topSold.restCount, h.topSold.restValue, h.vendorSold or 0)
     end
 end
 

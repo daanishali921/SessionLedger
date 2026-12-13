@@ -453,6 +453,75 @@ ns.db.tooltipItems = 3
 lines = Capture(byK.vendorTotal.tooltip)
 check(#lines <= 1 + 3 + 1 + 2 + 1, "the number listed follows the setting: " .. #lines .. " lines")
 ns.db.tooltipItems = 8
+
+print("Sold to a vendor")
+local sideCalls = {}
+local realSide = ns.SoldSide
+ns.SoldSide = function(tt, items, restCount, restValue, total) sideCalls[#sideCalls + 1] = { items = items, total = total } end
+local sv = ns.Runs.Values(liveRun)
+local vendorBefore, auctionBefore = sv.vendorTotal, sv.auctionTotal
+check((sv.vendorSold or 0) == 0, "nothing sold yet")
+sideCalls = {}
+Capture(byK.vendorTotal.tooltip)
+check(#sideCalls == 0, "no second tooltip until something is sold")
+ns:Fire("VENDOR_SOLD", 1001, 3)
+sv = ns.Runs.Values(liveRun)
+check(sv.vendorTotal == vendorBefore and sv.vendorSold == 21, "3 fangs sold: the vendor total stays, 21c of it marked sold: " .. tostring(sv.vendorSold))
+check(ns.Runs.Values(ns.Runs.Login()).vendorSold == 21, "in Since login too")
+local left = ns.Runs.Breakdown(liveRun, "vendor")
+local soldList = ns.Runs.Breakdown(liveRun, "sold")
+local fangLeft, fangSold
+for _, e in ipairs(left) do if e.id == 1001 then fangLeft = e end end
+for _, e in ipairs(soldList) do if e.id == 1001 then fangSold = e end end
+check(fangLeft and fangLeft.qty == 1 and fangLeft.value == 7 and fangSold and fangSold.qty == 3 and fangSold.value == 21,
+    "same item, two lists: 1 still in bags, 3 sold")
+sideCalls = {}
+lines = Capture(byK.vendorTotal.tooltip)
+local leftLine, soldLine
+for _, l in ipairs(lines) do
+    if Plain(l[1]) == "Left" then leftLine = l end
+    if Plain(l[1]) == "Sold to vendor" then soldLine = l end
+end
+check(Plain(lines[2][1]) == "Still in bags" and leftLine and soldLine and soldLine[2] == "21c", "the tooltip: still in bags, what's left, what's sold")
+check(#sideCalls == 1 and sideCalls[1].total == 21 and #sideCalls[1].items >= 1, "and the sold items in a second tooltip beside it")
+ns:Fire("VENDOR_SOLD", 1002, 1)
+sv = ns.Runs.Values(liveRun)
+check(sv.auctionTotal == auctionBefore - 5000 and sv.vendorSold == 21 + 1200,
+    "Tigerseye sold to a vendor: out of the auction total, into the sold part at its vendor price")
+ns:Fire("VENDOR_BOUGHTBACK", 1002, 1)
+sv = ns.Runs.Values(liveRun)
+check(sv.auctionTotal == auctionBefore and sv.vendorSold == 21, "bought back: back where it was")
+ns:Fire("VENDOR_SOLD", 1001, 10)
+check(ns.Runs.Values(liveRun).vendorSold == 28, "can't sell more than were looted: 4 fangs at most")
+ns:Fire("VENDOR_SOLD", 9999, 2)
+check(ns.Runs.Values(liveRun).vendorSold == 28, "an item you already had doesn't count")
+ns.SoldSide = realSide
+-- the real second tooltip, on a stand-in GameTooltip frame
+local realCreate = CreateFrame
+local made
+CreateFrame = function(kind, name, parent, template)
+    local f = realCreate(kind, name, parent, template)
+    if kind == "GameTooltip" then
+        made = f
+        f.lines = {}
+        function f:SetOwner(o, a) self.owner = o end
+        function f:GetOwner() return self.owner end
+        function f:SetText(t) self.lines = { { t } } end
+        function f:AddDoubleLine(a, b) self.lines[#self.lines + 1] = { a, b } end
+        function f:SetScript(n, fn) self.scripts = self.scripts or {} self.scripts[n] = fn end
+    end
+    return f
+end
+GameTooltip.shown = true
+local okSide, errSide = pcall(byK.vendorTotal.tooltip, GameTooltip)
+CreateFrame = realCreate
+local sideSold
+for _, l in ipairs(made and made.lines or {}) do if l[1] == "Sold" then sideSold = l[2] end end
+check(okSide and made and made.shown and Plain(made.lines[1][1]) == "Sold to vendor" and sideSold == "28c" and #made.points == 1,
+    "the second tooltip shows beside the first, in green, with its own total: " .. tostring(errSide))
+GameTooltip.shown = false
+made.scripts.OnUpdate(made)
+check(not made.shown, "and hides when the first one does")
 LeaveDungeon()
 
 print("Colours")
@@ -582,7 +651,16 @@ check(hist and hist.topAuction and hist.topVendor and hist.split, "finished runs
 local hl = Capture(function(tt) ns.HistoryTooltip(tt, hist) end)
 local heads = {}
 for _, l in ipairs(hl) do if not l[2] then heads[Plain(l[1])] = (heads[Plain(l[1])] or 0) + 1 end end
-check(heads["Auction total"] and heads["Vendor total"], "and the history tooltip lists both: auction items, then vendor items")
+check(heads["Auction total"] and (heads["Vendor total"] or heads["Vendor total, still in bags"]), "and the history tooltip lists both: auction items, then vendor items")
+local soldRun
+for _, h in ipairs(ns.db.history) do if (h.vendorSold or 0) > 0 then soldRun = h end end
+check(soldRun and soldRun.vendorSold == 28 and soldRun.topSold and #soldRun.topSold.items >= 1, "a finished run keeps what was sold: " .. tostring(soldRun and soldRun.vendorSold))
+local histSide
+local realSide2 = ns.SoldSide
+ns.SoldSide = function(tt, items, rc, rv, total) histSide = total end
+Capture(function(tt) ns.HistoryTooltip(tt, soldRun) end)
+ns.SoldSide = realSide2
+check(histSide == 28, "its history tooltip has the sold list beside it")
 local oldEntry = { name = "Old run", start = 1, duration = 600, gold = 100, itemsVendor = 50, itemsAuction = 80, vendorTotal = 150, auctionTotal = 180 }
 hl = Capture(function(tt) ns.HistoryTooltip(tt, oldEntry) end)
 local olderNote
@@ -1198,6 +1276,24 @@ bag[3] = nil
 C.OnBags()
 local used = Last("item")
 check(used and used.what == "used" and used.item == "Heavy Silk Bandage" and used.cat == "Spending", "a consumable used")
+local soldEv, backEv = {}, {}
+ns:On("VENDOR_SOLD", function(id, n) soldEv[#soldEv + 1] = { id, n } end)
+ns:On("VENDOR_BOUGHTBACK", function(id, n) backEv[#backEv + 1] = { id, n } end)
+C.windowFrame.scripts.OnEvent(C.windowFrame, "MERCHANT_SHOW")
+bag[4] = { 4306, 5 }
+C.OnBags()
+bag[4] = { 4306, 2 }
+C.OnBags()
+check(#soldEv == 1 and soldEv[1][1] == 4306 and soldEv[1][2] == 3, "selling at a merchant is passed on: 3 Silk Cloth")
+bag[4] = { 4306, 3 }
+C.OnBags()
+check(#backEv == 1 and backEv[1][2] == 1, "one bought back")
+bag[4] = { 4306, 10 }
+C.OnBags()
+check(#backEv == 2 and backEv[2][2] == 2, "buying more than was sold counts only the sold ones as bought back")
+C.windowFrame.scripts.OnEvent(C.windowFrame, "MERCHANT_CLOSED")
+bag[4] = nil
+C.OnBags()
 
 print("Away time and Lua errors")
 M.afk = true

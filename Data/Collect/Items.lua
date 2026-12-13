@@ -55,6 +55,8 @@ local function Why(id)
     return nil -- handed in for a quest, destroyed, opened: other lines cover those
 end
 
+local soldHere = {} -- [itemID] = how many sold to vendors this login, so a buyback can be told from a purchase
+
 local function OnBags()
     local now = Scan()
     if not counts then counts = now return end
@@ -66,6 +68,21 @@ local function OnBags()
                 local fields = C.ItemFields(links[id] or id, before - after, { what = why })
                 Log.Add("item", fields)
                 if why == "reagent" then reagents[#reagents + 1] = { worth = C.EventWorth(fields), time = GetTime() } end
+                if why == "sold" then
+                    soldHere[id] = (soldHere[id] or 0) + (before - after)
+                    ns:Fire("VENDOR_SOLD", id, before - after)
+                end
+            end
+        end
+    end
+    -- back in the bags at a merchant after being sold there: bought back
+    if C.Context() == "merchant" then
+        for id, after in pairs(now) do
+            local gained = after - (counts[id] or 0)
+            if gained > 0 and (soldHere[id] or 0) > 0 then
+                local n = math.min(gained, soldHere[id])
+                soldHere[id] = soldHere[id] - n
+                ns:Fire("VENDOR_BOUGHTBACK", id, n)
             end
         end
     end

@@ -92,17 +92,26 @@ Runs.AtAuction = AtAuction
 -- itemsVendor/itemsAuction are the same two sums, under their older names.
 -- A finished run in the history has these saved already (split = true from 1.3.1 on;
 -- older entries have totals that included gold, and every item in the vendor total).
+-- How many of an item were sold to a vendor (never more than were looted).
+local function SoldQty(e) return math.min(e.sold or 0, e.qty) end
+Runs.SoldQty = SoldQty
+
 function Runs.Values(t)
     if t.vendorTotal then return t end
-    local v, a, left = 0, 0, 0
+    local v, a, left, vs = 0, 0, 0, 0
     for id, e in pairs(t.items or {}) do
+        -- what's been sold to a vendor counts there, at the vendor price, whatever the rules
+        local sold = SoldQty(e)
+        local rest = e.qty - sold
+        vs = vs + (e.vendor or 0) * sold
         if AtAuction(id, e) then
-            a = a + ns.Prices.CountedValue(id, e.auction) * e.qty
+            a = a + ns.Prices.CountedValue(id, e.auction) * rest
         else
-            v = v + (e.vendor or 0) * e.qty
-            if e.auction then left = left + 1 end
+            v = v + (e.vendor or 0) * rest
+            if e.auction and rest > 0 then left = left + 1 end
         end
     end
+    v = v + vs
     -- value carried from 1.0, with no item list: in the auction total with TSM, else vendor
     if t.legacy then
         if ns.Prices.HasTSM() then a = a + t.legacy.auction else v = v + t.legacy.vendor end
@@ -111,21 +120,30 @@ function Runs.Values(t)
     return {
         gold = gold, itemsVendor = v, itemsAuction = a,
         vendorTotal = v, auctionTotal = a, total = gold + v + a, leftOut = left, split = true,
+        vendorSold = vs, -- the part of the vendor total already sold to a vendor
     }
 end
 
 -- The items in one total, most valuable first, for the item tooltips.
 -- mode "auction": the items that count at auction value
--- mode "vendor":  the rest, at vendor price
+-- mode "vendor":  the rest that's still in your bags, at vendor price
+-- mode "sold":    what's been sold to a vendor, at vendor price
 -- mode "all":     every item at the value it counts at (atVendor = true for vendor price)
 -- Returns the list, plus any value carried from version 1.0 that has no item list.
 function Runs.Breakdown(t, mode)
     local list = {}
     for id, e in pairs(t.items or {}) do
         local auction = AtAuction(id, e)
-        if mode == "all" or auction == (mode == "auction") then
-            local value = auction and ns.Prices.CountedValue(id, e.auction) * e.qty or (e.vendor or 0) * e.qty
-            list[#list + 1] = { id = id, link = e.link, qty = e.qty, quality = e.quality, value = value,
+        local sold = SoldQty(e)
+        local rest = e.qty - sold
+        local each = auction and ns.Prices.CountedValue(id, e.auction) or (e.vendor or 0)
+        local qty, value
+        if mode == "all" then qty, value = e.qty, each * rest + (e.vendor or 0) * sold
+        elseif mode == "sold" then qty, value = sold, (e.vendor or 0) * sold
+        elseif auction == (mode == "auction") then qty, value = rest, each * rest
+        else qty = 0 end
+        if qty > 0 then
+            list[#list + 1] = { id = id, link = e.link, qty = qty, quality = e.quality, value = value,
                 atVendor = (mode == "all" and not auction) or nil }
         end
     end
@@ -134,7 +152,7 @@ function Runs.Breakdown(t, mode)
         return a.id < b.id
     end)
     local legacy = 0
-    if t.legacy and mode ~= "all" then
+    if t.legacy and mode ~= "all" and mode ~= "sold" then
         local tsm = ns.Prices.HasTSM()
         if mode == "auction" and tsm then legacy = t.legacy.auction
         elseif mode == "vendor" and not tsm then legacy = t.legacy.vendor end
@@ -246,6 +264,7 @@ function Runs.Finish()
             pickpocket = run.pickpocket, lockboxes = run.lockboxes, itemCount = run.itemCount,
             notable = #run.notable,
             topAuction = TopItems(run, "auction"), topVendor = TopItems(run, "vendor"),
+            topSold = TopItems(run, "sold"), vendorSold = values.vendorSold,
             repairs = math.max(0, (ns.Gear and ns.Gear.RepairCost() or 0) - (run.repairStart or 0)),
         }
         entry.repTotal, entry.repTop = RepSaved(run)
@@ -311,6 +330,7 @@ function Runs.FinishOutdoor()
                 vendorTotal = values.vendorTotal, auctionTotal = values.auctionTotal, total = values.total, split = true,
                 pickpocket = o.pickpocket, lockboxes = o.lockboxes, itemCount = o.itemCount,
                 topAuction = TopItems(o, "auction"), topVendor = TopItems(o, "vendor"),
+                topSold = TopItems(o, "sold"), vendorSold = values.vendorSold,
             })
             while #ns.db.outdoorHistory > (ns.db.historySize or 10) do table.remove(ns.db.outdoorHistory) end
         end
@@ -351,6 +371,25 @@ function Runs.AddItem(link, quantity)
     end
     Changed()
 end
+
+-- Sold to a vendor / bought back: marks that many of the item as sold in every live total
+-- that has it (the login, the dungeon run even while you've stepped out, the outdoor session).
+-- Only what was looted there can be marked; items you already had don't count.
+local function MarkSold(id, delta)
+    if not id or not delta or delta == 0 then return end
+    local any = false
+    for _, t in ipairs({ ns.db.login, ns.db.run, ns.db.outdoor }) do
+        local e = t and t.items and t.items[id]
+        if e then
+            local sold = math.max(0, math.min(e.qty, (e.sold or 0) + delta))
+            e.sold = sold > 0 and sold or nil
+            any = true
+        end
+    end
+    if any then Changed() end
+end
+function Runs.SoldToVendor(id, n) MarkSold(id, n or 1) end
+function Runs.BoughtBack(id, n) MarkSold(id, -(n or 1)) end
 
 function Runs.AddMoney(copper, source)
     if source == "mail" then
@@ -448,6 +487,8 @@ ns:On("ENTERING_WORLD", function(isInitialLogin)
 end)
 
 ns:On("ITEM_LOOTED", Runs.AddItem)
+ns:On("VENDOR_SOLD", Runs.SoldToVendor)
+ns:On("VENDOR_BOUGHTBACK", Runs.BoughtBack)
 ns:On("MONEY_LOOTED", Runs.AddMoney)
 ns:On("REP_CHANGED", Runs.AddRep)
 
