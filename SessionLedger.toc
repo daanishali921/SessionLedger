@@ -1,0 +1,62 @@
+## Interface: 16001
+## Title: SessionLedger
+## Notes: A slide-out panel that keeps the books for each session: loot value, gold, reputation, gold per hour, instance limit, durability and run history.
+## Version: 1.3.0
+## OptionalDeps: Looti_by_D, TradeSkillMaster
+## X-Embeds: LibStub, LibDeflate
+## SavedVariables: SessionLedgerAccountDB, DungeonLedgerAccountDB
+## SavedVariablesPerCharacter: SessionLedgerDB, DungeonLedgerDB
+
+# Libraries: LibDeflate packs finished sessions of the log (zlib license)
+Libs\LibStub\LibStub.lua
+Libs\LibDeflate\LibDeflate.lua
+
+# Core: settings, saved data, event bus, money helpers
+Core.lua
+
+# Widget kit and Edit Mode snapping (shared with ProgressionToast)
+UI.lua
+Snap.lua
+
+# Data: each module keeps its own numbers and fires DATA_CHANGED
+Data\Prices.lua
+Data\Pickpocket.lua
+Data\Feed.lua
+Data\Gear.lua
+Data\Bags.lua
+Data\Runs.lua
+Data\Lockouts.lua
+Data\Reputation.lua
+Data\Sales.lua
+
+# The session log and its collectors (one file per kind of activity; add new ones here)
+Data\Log.lua
+Data\Collect\Common.lua
+Data\Collect\Loot.lua
+Data\Collect\Money.lua
+Data\Collect\Items.lua
+Data\Collect\Progress.lua
+Data\Collect\Combat.lua
+Data\Collect\World.lua
+Data\Collect\Snapshots.lua
+Data\Collect\Errors.lua
+
+# The drawer, its pages and their sections (one file each; add new ones here)
+Panel.lua
+Pages.lua
+HistoryWindow.lua
+LogWindow.lua
+Sections\Run.lua
+Sections\Outdoor.lua
+Sections\Login.lua
+Sections\Loot.lua
+Sections\Reputation.lua
+Sections\Instances.lua
+Sections\Gear.lua
+Sections\Bags.lua
+Sections\History.lua
+
+# Move/resize in Edit Mode, settings panel and slash commands
+Mover.lua
+Options.lua
+OptionsPages.lua

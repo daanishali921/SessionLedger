@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="SESSIONLEDGER_TOGGLE" header="SESSIONLEDGER" category="ADDONS">
+        SessionLedger.Panel.Toggle()
+    </Binding>
+    <Binding name="SESSIONLEDGER_NEXTPAGE" category="ADDONS">
+        SessionLedger.Panel.Turn(1)
+    </Binding>
+    <Binding name="SESSIONLEDGER_PREVPAGE" category="ADDONS">
+        SessionLedger.Panel.Turn(-1)
+    </Binding>
+</Bindings>
