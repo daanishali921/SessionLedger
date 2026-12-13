@@ -1325,14 +1325,20 @@ check(not ns.Prices.CountsAtAuction(1002, 2) and ns.Prices.Worth(M.LinkFor(1002)
 lowest = 1700
 check(not ns.Prices.CountsAtAuction(1002, 2), "exactly 5s more: still within, vendor")
 lowest = 1701
-check(ns.Prices.CountsAtAuction(1002, 2) and ns.Prices.Worth(M.LinkFor(1002)) == 5000,
-    "more than 5s above vendor: counts, at the auction value (market 50s)")
+check(ns.Prices.CountsAtAuction(1002, 2) and ns.Prices.Worth(M.LinkFor(1002)) == 1701,
+    "more than 5s above vendor: counts, at the lowest buyout itself (not market 50s)")
+EnterDungeon("Razorfen Kraul", 47)
+LootItem(1002, 2)
+local mbRun = ns.Runs.Current()
+check(ns.Runs.Values(mbRun).auctionTotal == 3402 and ns.Runs.Values(mbRun).vendorTotal == 0,
+    "in the run totals too: 2 x 17s 01c in the auction total")
+LeaveDungeon()
 lowest = 1500
 ns.db.auctionMargin = 0
 check(ns.Prices.CountsAtAuction(1002, 2), "margin 0: any amount above vendor counts")
 ns.db.auctionMargin = 500
 ns.db.auctionCheckSource = "DBMarket"
-check(ns.Prices.CountsAtAuction(1002, 2), "compare with market value instead: 50s beats 12s")
+check(ns.Prices.CountsAtAuction(1002, 2) and ns.Prices.Worth(M.LinkFor(1002)) == 5000, "compare with market value instead: 50s beats 12s, counts at 50s")
 ns.db.auctionCheckSource = "DBMinBuyout"
 lowest = nil
 check(not ns.Prices.CountsAtAuction(1002, 2), "no listings: vendor value")

@@ -93,10 +93,12 @@ Options > Auction value, one of:
   the dated sales TSM keeps (TSM's average sell price counts for "ever").
 - **Lowest buyout beats vendor by more than a margin**: an item counts at auction value only if TSM's
   lowest buyout is more than the margin (5 silver by default, 0-100s) above its vendor price; within
-  the margin it counts at vendor value. The price compared can be changed (market value, recent...).
+  the margin it counts at vendor value. An item that passes counts at that lowest buyout. The price
+  compared (and counted) can be changed (market value, recent...).
 - **Every item.**
 Anything else counts at vendor value, since that's what you'd really get. Applies to the totals, new
-history entries, net worth and the log. The auction value itself is still the Price chosen above it.
+history entries, net worth and the log. Except under the lowest-buyout rule, the auction value counted is
+the Price chosen above it.
 
 ## Edges and the tab
 It can hide behind any screen edge: right, left, top (slides down) or bottom (slides up), or the nearest one
@@ -219,4 +221,4 @@ a row in the Pages options.
 
 ## Tests
 From this folder, with Looti_by_D next to it: `python3 tests/run.py tests/ledger.lua ../Looti_by_D`
-(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 309 checks.
+(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 310 checks.

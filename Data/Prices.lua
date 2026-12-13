@@ -55,6 +55,16 @@ function Prices.ClearsVendor(itemID)
     return check - vendor > (ns.db.auctionMargin or 0)
 end
 
+-- The auction value one of an item counts at in the totals: the Price setting (the value
+-- stored when it was looted), except under the lowest-buyout rule, where it's the price
+-- the rule compares with vendor (lowest buyout by default), when TSM has one.
+function Prices.CountedValue(itemID, stored)
+    if ns.db.auctionOnlySold == "minbuyout" then
+        return Prices.TSMValue(ns.db.auctionCheckSource or "DBMinBuyout", itemID) or stored
+    end
+    return stored
+end
+
 -- Does this item count at auction value in the auction total? Rarities switched off
 -- and blacklisted items count at vendor value instead, and then the rule chosen in
 -- Options > Auction value: items you've sold there (in 30 days, or ever), items whose
@@ -74,6 +84,7 @@ function Prices.Worth(link)
     local id = Prices.ItemID(link)
     if Prices.CountsAtAuction(id, Prices.Quality(link)) then
         local auction = Prices.Auction(link)
+        if auction then auction = Prices.CountedValue(id, auction) end
         if auction and auction > vendor then return auction end
     end
     return vendor

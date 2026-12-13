@@ -97,7 +97,7 @@ function Runs.Values(t)
     local v, a, left = 0, 0, 0
     for id, e in pairs(t.items or {}) do
         if AtAuction(id, e) then
-            a = a + e.auction * e.qty
+            a = a + ns.Prices.CountedValue(id, e.auction) * e.qty
         else
             v = v + (e.vendor or 0) * e.qty
             if e.auction then left = left + 1 end
@@ -124,7 +124,7 @@ function Runs.Breakdown(t, mode)
     for id, e in pairs(t.items or {}) do
         local auction = AtAuction(id, e)
         if mode == "all" or auction == (mode == "auction") then
-            local value = auction and e.auction * e.qty or (e.vendor or 0) * e.qty
+            local value = auction and ns.Prices.CountedValue(id, e.auction) * e.qty or (e.vendor or 0) * e.qty
             list[#list + 1] = { id = id, link = e.link, qty = e.qty, quality = e.quality, value = value,
                 atVendor = (mode == "all" and not auction) or nil }
         end
