@@ -16,11 +16,14 @@ end
 C.ExpectMoney = Expect
 
 local function TakeExpected(sign)
-    for i, p in ipairs(pending) do
-        if GetTime() - p.time > 3 then pending[i] = false
-        elseif (p.sign or sign) == sign then table.remove(pending, i) return p end
+    -- drop the stale ones first (over 3 seconds old), then take the first that fits
+    local now = GetTime()
+    for i = #pending, 1, -1 do
+        if now - pending[i].time > 3 then table.remove(pending, i) end
     end
-    for i = #pending, 1, -1 do if not pending[i] then table.remove(pending, i) end end
+    for i, p in ipairs(pending) do
+        if (p.sign or sign) == sign then table.remove(pending, i) return p end
+    end
 end
 
 -- What a change of gold was, from the window open at the time.

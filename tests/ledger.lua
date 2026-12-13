@@ -1075,6 +1075,17 @@ M.money = M.money - 231
 C.OnMoney()
 local repair = Last("money")
 check(repair.what == "repair" and repair.c == -231 and repair.cat == "Spending" and repair.who == "Kodo Supplies", "a repair: -231, under Spending")
+-- an old expectation that never came, then a new one: the stale one is dropped, no error
+C.ExpectMoney("buy", { sign = -1, item = "old" })
+Advance(5)
+C.ExpectMoney("repair", { sign = -1, who = "Kodo Supplies" })
+M.money = M.money - 40
+local okStale = pcall(C.OnMoney)
+local afterStale = Last("money")
+M.money = M.money - 30
+local okNext = pcall(C.OnMoney)
+check(okStale and okNext and afterStale.what == "repair" and afterStale.item ~= "old",
+    "a stale expectation is dropped (the -40 is the repair, not the old purchase), and the next change has no error")
 C.windowFrame.scripts.OnEvent(C.windowFrame, "MERCHANT_CLOSED")
 Advance(5)
 C.windowFrame.scripts.OnEvent(C.windowFrame, "TAXIMAP_OPENED")
@@ -1218,7 +1229,7 @@ check(Last("someday").cat == "Other", "under Other")
 
 print("Session totals")
 local s = Log.Summarize(Log.Current())
-check(s.goldIn == 1234 + 162 + 15000 and s.goldOut == 231 + 110, "gold in and out: " .. s.goldIn .. " / " .. s.goldOut)
+check(s.goldIn == 1234 + 162 + 15000 and s.goldOut == 231 + 40 + 30 + 110, "gold in and out: " .. s.goldIn .. " / " .. s.goldOut)
 check(s.xp == 412 + 688 and s.rep == 350 and s.kills == 5 and s.deaths == 1 and s.quests == 1, "XP, reputation, kills, deaths, quests: " .. s.kills)
 check(s.loot == 2 * 5000 and s.away == 720, "loot at auction value, away time: " .. s.loot .. " / " .. s.away)
 
