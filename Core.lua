@@ -50,8 +50,8 @@ ns.DEFAULTS = {
     logMax    = 5000,       -- events per session
     -- pages: the panel shows one page at a time; the mouse wheel or the arrows turn them
     pageOrder = {           -- per view; pages not in a list are added at the end
-        dungeon = { "run", "rep", "login", "character", "outdoor", "history" },
-        outdoor = { "outdoor", "rep", "login", "character", "history" },
+        dungeon = { "run", "rep", "login", "ahsales", "character", "outdoor", "history" },
+        outdoor = { "outdoor", "rep", "login", "ahsales", "character", "history" },
     },
     pageHidden = { ["dungeon.history"] = true }, -- ["view.page"] = true to leave a page out
     page      = {},         -- [view] = the page last shown

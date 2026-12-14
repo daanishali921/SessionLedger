@@ -133,7 +133,7 @@ local function OnTake(index, isMoney)
     if not what then return end
     if isMoney then
         Expect(what, { sign = 1, who = sender, item = item })
-        if what == "auctionsold" then ns:Fire("AUCTION_SOLD", item) end
+        if what == "auctionsold" then ns:Fire("AUCTION_SOLD", item, index) end
     elseif what == "auctionwon" or what == "auctionexpired" or what == "auctioncancelled" then
         -- the item arrives in the bags; log it now with what it was
         Log.Add("mailitem", { what = what, who = sender, item = item })

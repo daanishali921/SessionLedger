@@ -926,15 +926,15 @@ EnterDungeon("Razorfen Downs", 129)
 ns.Panel.forced = true
 ns.Panel.Refresh()
 local function PageList() return table.concat(ns.Panel.Pages(), ",") end
-check(PageList() == "run,rep,login,character", "in a dungeon: This run, Reputation, Since login, Character: " .. PageList())
+check(PageList() == "run,rep,login,ahsales,character", "in a dungeon: This run, Reputation, Since login, Character: " .. PageList())
 check(ns.Panel.CurrentPage() == "run", "it opens on This run")
 local _, _, label = ns.Panel.PagerButtons()
-check(label.text and label.text:find("This run") and label.text:find("1 / 4"), "the page bar: " .. tostring(label.text))
+check(label.text and label.text:find("This run") and label.text:find("1 / 5"), "the page bar: " .. tostring(label.text))
 ns.Panel.Wheel(-1)
 check(ns.Panel.CurrentPage() == "rep" and ns.Panel.Turning(), "wheel down: the next page slides in")
 for _ = 1, 5 do ns.Panel.Step(0.05) end
 check(not ns.Panel.Turning(), "the turn is over in a fraction of a second")
-check(label.text:find("Reputation") and label.text:find("2 / 4"), "the page bar follows: " .. tostring(label.text))
+check(label.text:find("Reputation") and label.text:find("2 / 5"), "the page bar follows: " .. tostring(label.text))
 ns.Panel.Wheel(1)
 check(ns.Panel.CurrentPage() == "run", "wheel up: back a page")
 ns.Panel.Turn(-1)
@@ -986,7 +986,7 @@ ns.Panel.ShowPage("character")
 for _ = 1, 5 do ns.Panel.Step(0.05) end
 LeaveDungeon()
 ns.Panel.Refresh()
-check(PageList() == "outdoor,rep,login,character,history", "outside: Outdoors, Reputation, Since login, Character, Recent runs: " .. PageList())
+check(PageList() == "outdoor,rep,login,ahsales,character,history", "outside: Outdoors, Reputation, Since login, Character, Recent runs: " .. PageList())
 check(ns.Panel.CurrentPage() == "outdoor", "the outdoor view has its own page")
 EnterDungeon("Razorfen Downs", 129)
 ns.Panel.Refresh()
@@ -995,10 +995,10 @@ check(ns.Panel.CurrentPage() == "character", "back inside: the dungeon page you 
 print("Page order and choosing pages")
 ns.Panel.MovePage("dungeon", "login", -1)
 ns.Panel.Refresh()
-check(PageList() == "run,login,rep,character", "moving Since login up a place: " .. PageList())
+check(PageList() == "run,login,rep,ahsales,character", "moving Since login up a place: " .. PageList())
 ns.Panel.SetPageShown("dungeon", "character", false)
 ns.Panel.Refresh()
-check(PageList() == "run,login,rep", "untick Character: it's left out: " .. PageList())
+check(PageList() == "run,login,rep,ahsales", "untick Character: it's left out: " .. PageList())
 ns.Panel.SetPageShown("dungeon", "character", true)
 ns.Panel.SetPageShown("dungeon", "history", true)
 ns.Panel.Refresh()
@@ -1016,11 +1016,11 @@ ns.db.sections.reputation = nil
 -- a saved order with an unknown or repeated page, or missing one, is mended
 ns.db.pageOrder.dungeon = { "login", "gone", "login", "run" }
 local order = table.concat(ns.Panel.PageOrder("dungeon"), ",")
-check(order == "login,run,rep,character,outdoor,history", "a damaged saved order is mended: " .. order)
+check(order == "login,run,rep,ahsales,character,outdoor,history", "a damaged saved order is mended: " .. order)
 ns.db.pageOrder = ns.Copy(ns.DEFAULTS.pageOrder)
 ns:Fire("SETTINGS_CHANGED", "pages")
 ns.Panel.Refresh()
-check(PageList() == "run,rep,login,character", "default order again")
+check(PageList() == "run,rep,login,ahsales,character", "default order again")
 -- the options page is built
 local arrows = 0
 for _, f in ipairs(M.allFrames) do if f.normal and tostring(f.normal):find("ScrollUpButton") then arrows = arrows + 1 end end
@@ -1452,6 +1452,61 @@ check(not ns.Prices.CountsAtAuction(1002, 2), "no listings: vendor value")
 check(not ns.Prices.CountsAtAuction(1001, 0), "no TSM price at all: vendor value")
 TSM_API.GetCustomPriceValue = realTSM
 ns.db.auctionOnlySold = "off"
+
+print("Auction sales since login")
+local AH = ns.AuctionSales
+ns.db.login.ahSales = {} -- the "items you've sold" tests above took some mail already
+local ahSec
+for _, sec in ipairs(ns.Panel.Sections()) do if sec.key == "ahSales" then ahSec = sec end end
+check(ahSec and ahSec.page == "ahsales", "an Auction sales page")
+local _, _, ahRows = ahSec.Build()
+check(ahRows and #ahRows == 1 and ahRows[1].label == "Nothing sold yet.", "nothing sold yet: one quiet line")
+AH.OnSystem("A buyer has been found for your auction of Tigerseye.")
+AH.OnSystem("A buyer has been found for your auction of Linen Cloth.")
+local title, sub
+title, sub, ahRows = ahSec.Build()
+check(#AH.List() == 2 and AH.List()[1].pending and ahRows[1].value == "in mail", "a buyer found: listed, waiting in the mail")
+-- taking the gold from the mail: the invoice has the price and the fee
+M.inbox = { [1] = { "seller", "Tigerseye", "Buyer", 9000, 9000, 150, 450, 0, 0, 0, 3 } }
+local realInvoice, realHeader = GetInboxInvoiceInfo, GetInboxHeaderInfo
+GetInboxInvoiceInfo = function(i) local v = M.inbox[i] if v then return unpack(v) end end
+GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", "Auction successful: Tigerseye", 8700 end
+ns:Fire("AUCTION_SOLD", "Tigerseye", 1)
+local tiger
+for _, s2 in ipairs(AH.List()) do if s2.name == "Tigerseye" then tiger = s2 end end
+check(tiger and not tiger.pending and tiger.qty == 3 and tiger.sold == 9000 and tiger.fee == 450, "collected: 3 Tigerseye sold for 90s, fee 4s 50c")
+-- a sale from before login, collected now, no invoice
+GetInboxInvoiceInfo = function() return nil end
+GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", "Auction successful: Light Leather", 2280 end
+ns:Fire("AUCTION_SOLD", "Light Leather", 2)
+GetInboxInvoiceInfo, GetInboxHeaderInfo = realInvoice, realHeader
+local t = AH.Totals()
+check(#AH.List() == 3 and t.count == 2 and t.waiting == 1, "a sale from before login is added when collected; Linen still in the mail")
+check(t.sold == 9000 + 2280 and t.fee == 450 and t.got == 9000 + 2280 - 450, "totals: sold for, fee, you got: " .. t.sold .. " / " .. t.fee .. " / " .. t.got)
+title, sub, ahRows = ahSec.Build()
+local byKey = {}
+for _, r in ipairs(ahRows) do byKey[r.key] = r end
+check(byKey.sold and byKey.fee and byKey.got and byKey.got.value == ns.Money(t.got) and Plain(byKey.fee.value):find("^%-"), "the page ends with sold for, the fee (minus) and you got")
+check(sub == "3 sales", "and counts them: " .. tostring(sub))
+local ttLines = Capture(function(tt) ns.SaleTooltip(tt, tiger) end)
+local tl = {}
+for _, l in ipairs(ttLines) do tl[(Plain(l[1]):gsub("^%s+", ""))] = l[2] and Plain(l[2]) or true end
+check(tl["Sold for"] == Plain(ns.Money(9000)) and tl["Auction house fee"] == Plain(ns.Money(-450)) and tl["You got"] == Plain(ns.Money(8550)),
+    "a sale's tooltip: sold for, fee, you got")
+check(tl["of the price"] == "5%" and tl["Buyer"] == "Buyer" and tl["Buyer found"] and tl["Gold taken"] and tl["Deposit back"], "with the fee's share, the buyer, when, and the deposit back: " .. tostring(tl["of the price"]) .. tostring(tl["Buyer"]) .. tostring(tl["Buyer found"]) .. tostring(tl["Gold taken"]) .. tostring(tl["Deposit back"]))
+local leather
+for _, s2 in ipairs(AH.List()) do if s2.name == "Light Leather" then leather = s2 end end
+tl = {}
+for _, l in ipairs(Capture(function(tt) ns.SaleTooltip(tt, leather) end)) do tl[Plain(l[1])] = l[2] and Plain(l[2]) or true end
+check(tl["Sold"] == "before this login" and not tl["Buyer found"], "a sale from before login says so")
+local linen
+for _, s2 in ipairs(AH.List()) do if s2.name == "Linen Cloth" then linen = s2 end end
+tl = {}
+for _, l in ipairs(Capture(function(tt) ns.SaleTooltip(tt, linen) end)) do tl[Plain(l[1])] = true end
+check(tl["Buyer found"] and not tl["Sold for"], "one still in the mail: when the buyer was found, no price yet")
+check(ahRows[1].tooltip ~= nil, "each sale has a tooltip")
+AH.OnSystem("You have no mail.")
+check(#AH.List() == 3, "other system lines are ignored")
 
 print("Net worth when you log out")
 Fire("PLAYER_ENTERING_WORLD", true, false)

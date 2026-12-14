@@ -9,5 +9,6 @@ ns:RegisterPage({ key = "run",       name = "This run",    views = { dungeon = t
 ns:RegisterPage({ key = "outdoor",   name = "Outdoors",    views = { outdoor = true } }) -- in dungeons too, by choice
 ns:RegisterPage({ key = "rep",       name = "Reputation",  views = { dungeon = true, outdoor = true } })
 ns:RegisterPage({ key = "login",     name = "Since login", views = { dungeon = true, outdoor = true } })
+ns:RegisterPage({ key = "ahsales",   name = "Auction sales", views = { dungeon = true, outdoor = true } })
 ns:RegisterPage({ key = "character", name = "Character",   views = { dungeon = true, outdoor = true } })
 ns:RegisterPage({ key = "history",   name = "Recent runs", views = { dungeon = true, outdoor = true } })

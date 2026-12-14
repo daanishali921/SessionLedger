@@ -40,6 +40,7 @@ Data\Collect\Combat.lua
 Data\Collect\World.lua
 Data\Collect\Snapshots.lua
 Data\Collect\Errors.lua
+Data\AuctionSales.lua
 
 # The drawer, its pages and their sections (one file each; add new ones here)
 Panel.lua
@@ -50,6 +51,7 @@ Sections\Run.lua
 Sections\Outdoor.lua
 Sections\Login.lua
 Sections\Loot.lua
+Sections\AuctionSales.lua
 Sections\Reputation.lua
 Sections\Instances.lua
 Sections\Gear.lua

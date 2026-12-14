@@ -123,6 +123,13 @@ price, and the rule in Options > Auction value lets it count). **Vendor total**:
 price. Gold looted is its own line and isn't in either. Per hour and "after repairs" go by gold plus both.
 History entries from before 1.3.1 kept gold and every item in both totals; they're greyed in the history.
 
+**Auction sales** (a page of its own): what you've sold on the auction house since login. A sale shows
+as soon as a buyer is found ("in mail"), and gets its price once you take the gold from the mail: the
+invoice gives how many, what it sold for and the auction house's fee. A sale from before you logged in
+is added when you take its gold. At the bottom: Sold for, Auction house fee, You got. Hover a sale for its
+details: sold for (and each), the fee and its share of the price, you got (and each), the deposit back,
+when the buyer was found and when you took the gold, and the buyer.
+
 **Sold to a vendor.** Hover the vendor total once you've sold some of your loot to a vendor: the tooltip
 lists what's still in your bags, and a second tooltip beside it (away from the panel) lists what you've
 sold, in green. An item with some sold and some not is in both, with its counts. Only items looted in that
@@ -228,4 +235,4 @@ a row in the Pages options.
 
 ## Tests
 From this folder, with Looti_by_D next to it: `python3 tests/run.py tests/ledger.lua ../Looti_by_D`
-(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 332 checks.
+(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 346 checks.
