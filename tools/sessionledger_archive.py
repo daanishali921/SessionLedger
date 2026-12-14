@@ -180,7 +180,15 @@ def tables(paths):
                                       "bank": e.get("bank"), "net_worth": e.get("net"), "played": e.get("played"),
                                       "honor": e.get("honor"), "rank_points": e.get("rank"), "skills": e.get("note")})
             events.extend(evs)
-            s = sess.get("summary") or {}
+            s = dict(sess.get("summary") or {})
+            # net worth from the snapshots themselves: an "end" with no gold and empty bags was
+            # taken after the game emptied them at logout (before 1.3.1), so it's skipped
+            snaps = [x for x in snapshots if x["session_id"] == sid]
+            starts = [x["net_worth"] for x in snaps if x["what"] == "start"]
+            ends = [x["net_worth"] for x in snaps if x["what"] == "end"
+                    and not (not x["gold"] and not x["bags"] and not x["bank"])]
+            if starts: s["netStart"] = starts[0]
+            s["netEnd"] = ends[-1] if ends else None
             stop = sess.get("stop") or sess.get("lastSeen") or start
             sessions.append({
                 "session_id": sid, "character": sess.get("char"), "realm": sess.get("realm"),

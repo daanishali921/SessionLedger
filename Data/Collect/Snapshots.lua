@@ -79,13 +79,37 @@ local function AskPlayed()
     if RequestTimePlayed then RequestTimePlayed() end
 end
 
+-- Gold and bags as last seen while playing. When you log out (not /reload) the game has
+-- already emptied them: GetMoney() is 0 and the bags read as empty, so the "end" snapshot
+-- takes these instead.
+local lastGold, lastBags
+
+local function Measure()
+    lastGold, lastBags = GetMoney(), BagsWorth(CarriedBags())
+    return lastGold, lastBags
+end
+C.MeasureWorth = Measure
+
+local measurePending
+local function MeasureSoon() -- gold and bags change in bursts: measure once they settle
+    if measurePending then return end
+    measurePending = true
+    C_Timer.After(2, function() measurePending = nil Measure() end)
+end
+C.MeasureSoon = MeasureSoon
+
 function C.Snapshot(what)
-    local bags = BagsWorth(CarriedBags())
-    local gold = GetMoney()
+    local prevGold, prevBags = lastGold, lastBags
+    local gold, bags = Measure()
+    local stale
+    if what == "end" and gold == 0 and bags == 0 and prevGold and (prevGold > 0 or prevBags > 0) then
+        gold, bags, stale = prevGold, prevBags, 1
+        lastGold, lastBags = prevGold, prevBags
+    end
     local bank = ns.db.bankWorth or 0
     return Log.Add("snapshot", {
         what = what, lvl = UnitLevel("player"), xpnow = UnitXP("player"), gold = gold, bags = bags, bank = bank,
-        net = gold + bags + bank, played = played, lvlplayed = playedLevel,
+        net = gold + bags + bank, played = played, lvlplayed = playedLevel, seen = stale,
         honor = CurrencyByName("honor"), rank = CurrencyByName("rank point"), note = Skills(),
     })
 end
@@ -125,10 +149,12 @@ C.CheckIdle = CheckIdle
 ---------------------------------------------------------------------------
 local f = CreateFrame("Frame")
 for _, ev in ipairs({ "TIME_PLAYED_MSG", "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED", "BAG_UPDATE_DELAYED",
-                      "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SUCCEEDED", "LOOT_OPENED", "PLAYER_FLAGS_CHANGED" }) do
+                      "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SUCCEEDED", "LOOT_OPENED", "PLAYER_FLAGS_CHANGED",
+                      "PLAYER_MONEY" }) do
     pcall(f.RegisterEvent, f, ev)
 end
 f:SetScript("OnEvent", function(_, event, a, b)
+    if event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then MeasureSoon() end
     if event == "TIME_PLAYED_MSG" then played, playedLevel = a, b
     elseif event == "BANKFRAME_OPENED" or ((event == "PLAYERBANKSLOTS_CHANGED" or event == "BAG_UPDATE_DELAYED") and C.IsOpen("bank")) then
         C.RefreshBank()
@@ -157,7 +183,10 @@ Log.Kind({ key = "snapshot", cat = "Snapshots", Band = true,
     end,
     Sum = function(e, s)
         if e.what == "start" and not s.netStart then s.netStart, s.lvlStart = e.net, e.lvl end
-        if e.what == "end" then s.netEnd = e.net end
+        -- an "end" with no gold and empty bags was taken after the game emptied them at logout
+        -- (before 1.3.1): not real, so it's skipped
+        local empty = (e.gold or 0) == 0 and (e.bags or 0) == 0 and (e.bank or 0) == 0
+        if e.what == "end" and not (empty and (s.netStart or 0) > 0) then s.netEnd = e.net end
         s.lvlEnd = math.max(s.lvlEnd or 0, e.lvl or 0)
     end,
 })

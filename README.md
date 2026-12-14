@@ -228,4 +228,4 @@ a row in the Pages options.
 
 ## Tests
 From this folder, with Looti_by_D next to it: `python3 tests/run.py tests/ledger.lua ../Looti_by_D`
-(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 329 checks.
+(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 332 checks.

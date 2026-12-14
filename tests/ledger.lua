@@ -1453,6 +1453,33 @@ check(not ns.Prices.CountsAtAuction(1001, 0), "no TSM price at all: vendor value
 TSM_API.GetCustomPriceValue = realTSM
 ns.db.auctionOnlySold = "off"
 
+print("Net worth when you log out")
+Fire("PLAYER_ENTERING_WORLD", true, false)
+local netSess = Log.Current()
+C.Snapshot("start")
+local startNet = Last("snapshot").net
+M.money = M.money + 5000
+C.MeasureWorth()
+-- logging out: the game has already emptied gold and bags
+local savedMoney, realBagInfo = M.money, C_Container.GetContainerItemInfo
+M.money = 0
+C_Container.GetContainerItemInfo = function() return nil end
+C.Snapshot("end")
+local endSnap = Last("snapshot")
+M.money = savedMoney
+C_Container.GetContainerItemInfo = realBagInfo
+check(endSnap.gold == savedMoney and endSnap.seen == 1 and endSnap.net > 0,
+    "the end snapshot takes gold and bags as last seen, not the emptied ones: " .. tostring(endSnap.gold))
+local ns2 = Log.Summarize(netSess)
+check(ns2.netEnd - ns2.netStart == 5000, "net worth for the session: +5000, not minus everything: " .. tostring(ns2.netEnd - ns2.netStart))
+-- a session saved by an older version, with an empty end snapshot and its summary
+local oldSess = Log.Current()
+Log.Add("snapshot", { what = "end", gold = 0, bags = 0, bank = 0, net = 0 })
+oldSess.summary = Log.Summarize(oldSess)
+oldSess.summary.netEnd, oldSess.summary.v = 0, nil
+local fixed = Log.Totals(oldSess)
+check(fixed.v == 2 and fixed.netEnd > 0 and fixed.netEnd == endSnap.net, "an older session's empty end is skipped, and its totals worked out again: " .. tostring(fixed.netEnd))
+
 print("A saved file for the archive tool")
 ns.db.logKeep = 30
 Fire("PLAYER_ENTERING_WORLD", true, false)

@@ -357,13 +357,20 @@ function Log.Summarize(sess, events)
 end
 
 -- What the session list shows: saved at packing, worked out live for the session you're in.
+local SUMMARY_VERSION = 2 -- 2: net worth no longer taken from an empty logout snapshot
 function Log.Totals(sess)
-    if sess.summary then return sess.summary end
+    if sess.summary and sess.summary.v == SUMMARY_VERSION then return sess.summary end
+    if sess.summary then -- saved by an older version: worked out again once, and kept
+        local ok, s = pcall(Log.Summarize, sess)
+        if ok and s then s.v = SUMMARY_VERSION sess.summary = s return s end
+        return sess.summary
+    end
     return Log.Summarize(sess)
 end
 
 ns:On("LOG_SESSION_FINISHED", function(sess)
     sess.summary = Log.Summarize(sess)
+    sess.summary.v = SUMMARY_VERSION
 end)
 
 ---------------------------------------------------------------------------
