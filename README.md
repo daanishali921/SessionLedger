@@ -123,6 +123,13 @@ price, and the rule in Options > Auction value lets it count). **Vendor total**:
 price. Gold looted is its own line and isn't in either. Per hour and "after repairs" go by gold plus both.
 History entries from before 1.3.1 kept gold and every item in both totals; they're greyed in the history.
 
+**Height and scrolling.** The drawer never grows taller than the height you give it (420 by default): in
+Edit Mode drag the gold bar on its bottom edge (the top, when it's attached to the bottom of the screen),
+or use the Height slider. A page that doesn't fit scrolls, with a thin scroll bar you can drag. The mouse
+wheel works like a book: it scrolls the page, and at the end, after a short pause, the next notch turns
+the page (turning back opens the previous page at its end). Pages that fit turn at once, as before.
+Shift + wheel always turns the page.
+
 **Auction sales** (a page of its own): what you've sold on the auction house since login. A sale shows
 as soon as a buyer is found ("in mail"), and gets its price once you take the gold from the mail: the
 invoice gives how many, what it sold for and the auction house's fee. A sale from before you logged in
@@ -235,4 +242,4 @@ a row in the Pages options.
 
 ## Tests
 From this folder, with Looti_by_D next to it: `python3 tests/run.py tests/ledger.lua ../Looti_by_D`
-(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 346 checks.
+(needs `pip install lupa`). It runs on LuaJIT, the same Lua version (5.1) as WoW. 358 checks.

@@ -27,6 +27,14 @@ local sections, sectionFrames = {}, {}
 local pages, pageFrames = {}, {}
 local shown = {}                   -- the pages with something on them right now, in order
 local turn                         -- the page turn in progress: { from, to, dir, t }
+local view                         -- the window the pages scroll in, between the title and the page bar
+local viewH = 0                    -- its height
+local scroll = {}                  -- [page] = how far it's scrolled down
+local scrollBar                    -- the thin bar beside a page that doesn't fit
+local lastScrollAt = 0             -- when the wheel last scrolled (the pause at the end of a page)
+local SCROLL_STEP = 45             -- one notch of the wheel: three lines
+local EDGE_REST = 0.35             -- at the end of a page, the wheel rests this long before turning
+local MIN_HEIGHT, MAX_HEIGHT = 160, 1000
 Panel.forced = false              -- /sledger show
 
 ---------------------------------------------------------------------------
@@ -346,7 +354,7 @@ end
 local function PageFrame(key)
     local f = pageFrames[key]
     if not f then
-        f = CreateFrame("Frame", nil, panel)
+        f = CreateFrame("Frame", nil, view)
         f:SetHeight(1)
         f:Hide()
         pageFrames[key] = f
@@ -358,12 +366,27 @@ local contentTop = 0
 local pageHeights = {}
 
 -- Puts a page where it belongs, shifted by x and faded to alpha (the turn animation).
+-- How far a page can scroll: its height past the window (0 when it fits).
+local function MaxScroll(key)
+    return math.max(0, (pageHeights[key] or 0) - viewH)
+end
+function Panel.MaxScroll(key) return MaxScroll(key or Panel.CurrentPage()) end
+function Panel.Scroll(key) return scroll[key or Panel.CurrentPage()] or 0 end
+
+local function ClampScroll(key)
+    scroll[key] = math.max(0, math.min(MaxScroll(key), scroll[key] or 0))
+    return scroll[key]
+end
+
+local UpdateScrollBar, BuildScrollBar
+
 local function PlacePage(key, x, alpha)
     local f = pageFrames[key]
     if not f then return end
+    local y = ClampScroll(key)
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + 2 + x, contentTop)
-    f:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD - 2 + x, contentTop)
+    f:SetPoint("TOPLEFT", view, "TOPLEFT", PAD + 2 + x, y)
+    f:SetPoint("TOPRIGHT", view, "TOPRIGHT", -PAD - 2 + x - (MaxScroll(key) > 0 and 6 or 0), y)
     f:SetAlpha(alpha)
     f:Show()
 end
@@ -382,6 +405,7 @@ local function ShowPages()
     elseif current then
         PlacePage(current, 0, 1)
     end
+    if UpdateScrollBar then UpdateScrollBar() end
 end
 
 local function UpdatePager()
@@ -433,8 +457,17 @@ function Panel.Refresh()
     ShowPages()
     local pagerH = #shown > 1 and PAGER_H or 0
     local height = math.max(-contentTop + tallest + PAD + pagerH, PAD * 2 + 10)
+    -- never taller than the space it's given; in Edit Mode it shows that whole space
+    local maxH = Panel.MaxHeight()
+    if ns.Mover and ns.Mover.active then height = maxH else height = math.min(height, maxH) end
     anchor:SetHeight(height)
     panel:SetHeight(height)
+    viewH = math.max(0, height + contentTop - PAD - pagerH)
+    view:ClearAllPoints()
+    view:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, contentTop)
+    view:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, contentTop)
+    view:SetHeight(math.max(1, viewH))
+    ShowPages()
     if ns.Mover and ns.Mover.active then ns.Mover:Resize() end
 end
 
@@ -448,10 +481,17 @@ end
 ---------------------------------------------------------------------------
 -- Turning pages
 ---------------------------------------------------------------------------
--- Shows a page (by key), sliding it in from the side it comes from.
-function Panel.ShowPage(key, dir)
+function Panel.MaxHeight()
+    return math.max(MIN_HEIGHT, math.min(MAX_HEIGHT, ns.db.maxHeight or 420))
+end
+Panel.MIN_HEIGHT, Panel.MAX_HEIGHT = MIN_HEIGHT, MAX_HEIGHT
+
+-- Shows a page (by key), sliding it in from the side it comes from. atEnd: open it scrolled
+-- to the bottom (turning back with the wheel, like a book).
+function Panel.ShowPage(key, dir, atEnd)
     local from = Panel.CurrentPage()
     if not PageIndex(key) or key == from then return end
+    scroll[key] = atEnd and MaxScroll(key) or 0
     ns.db.page[Panel.View()] = key
     turn = { from = from, to = key, dir = dir or 1, t = 0 }
     UpdatePager()
@@ -459,7 +499,7 @@ function Panel.ShowPage(key, dir)
 end
 
 -- dir 1: next page, -1: previous. Past the end it goes round when looping is on.
-function Panel.Turn(dir)
+function Panel.Turn(dir, atEnd)
     local n = #shown
     if n < 2 then return end
     local i = PageIndex(Panel.CurrentPage()) or 1
@@ -468,7 +508,40 @@ function Panel.Turn(dir)
         if not ns.db.loopPages then return end
         j = (j - 1) % n + 1
     end
-    Panel.ShowPage(shown[j], dir)
+    Panel.ShowPage(shown[j], dir, atEnd)
+end
+
+-- Scrolls the current page by pixels; false if it was already at that end.
+function Panel.ScrollBy(delta)
+    local key = Panel.CurrentPage()
+    if not key then return false end
+    local before = scroll[key] or 0
+    scroll[key] = before + delta
+    if ClampScroll(key) == before then return false end
+    ShowPages()
+    return true
+end
+
+function Panel.ScrollTo(key, y)
+    scroll[key] = y
+    ClampScroll(key)
+    ShowPages()
+end
+
+-- The mouse wheel, like reading a book: it scrolls a page that doesn't fit, and at the end
+-- (after a short rest, so a fast spin stops there) it turns to the next page. A page that
+-- fits turns at once. Shift + wheel always turns.
+function Panel.OnWheel(delta)
+    local dir = delta < 0 and 1 or -1
+    if IsShiftKeyDown and IsShiftKeyDown() then Panel.Turn(dir) return end
+    local now = GetTime()
+    if turn then return end -- one turn at a time
+    if Panel.ScrollBy(dir * SCROLL_STEP) then lastScrollAt = now return end
+    if MaxScroll(Panel.CurrentPage() or "") > 0 and now - lastScrollAt < EDGE_REST then
+        lastScrollAt = now -- still spinning: stay at the end
+        return
+    end
+    Panel.Turn(dir, dir < 0)
 end
 
 local function StepTurn(elapsed)
@@ -751,6 +824,67 @@ local function BuildPager()
     Panel.pager = pager
 end
 
+-- The scroll bar: a thin track and thumb on the right, only when the page doesn't fit.
+-- Drawn with the client's minimal scroll bar art when it has it. Drag the thumb to scroll.
+local function SetArt(tex, atlases, r, g, b, a)
+    for _, name in ipairs(atlases) do
+        if C_Texture and C_Texture.GetAtlasInfo then
+            local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+            if ok and info and tex.SetAtlas then tex:SetAtlas(name) return end
+        end
+    end
+    tex:SetColorTexture(r, g, b, a)
+end
+
+function BuildScrollBar()
+    scrollBar = CreateFrame("Frame", nil, panel)
+    scrollBar:SetWidth(6)
+    scrollBar.track = scrollBar:CreateTexture(nil, "BACKGROUND")
+    scrollBar.track:SetAllPoints()
+    SetArt(scrollBar.track, { "minimal-scrollbar-track-middle" }, 1, 1, 1, 0.08)
+    scrollBar.thumb = CreateFrame("Button", nil, scrollBar)
+    scrollBar.thumb:SetWidth(6)
+    scrollBar.thumb.tex = scrollBar.thumb:CreateTexture(nil, "ARTWORK")
+    scrollBar.thumb.tex:SetAllPoints()
+    SetArt(scrollBar.thumb.tex, { "minimal-scrollbar-thumb-middle", "minimal-scrollbar-small-thumb-middle" }, 1, 0.82, 0, 0.55)
+    scrollBar.thumb:EnableMouse(true)
+    scrollBar.thumb:SetScript("OnMouseDown", function(self)
+        local key = Panel.CurrentPage()
+        local _, y = GetCursorPosition()
+        self.drag = { key = key, y = y / self:GetEffectiveScale(), from = scroll[key] or 0 }
+        self:SetScript("OnUpdate", function(me)
+            local _, cy = GetCursorPosition()
+            cy = cy / me:GetEffectiveScale()
+            local track = scrollBar:GetHeight()
+            local thumbH = me:GetHeight()
+            local room = math.max(1, track - thumbH)
+            local moved = me.drag.y - cy
+            Panel.ScrollTo(me.drag.key, me.drag.from + moved / room * MaxScroll(me.drag.key))
+        end)
+    end)
+    scrollBar.thumb:SetScript("OnMouseUp", function(self) self.drag = nil self:SetScript("OnUpdate", nil) end)
+    scrollBar.thumb:SetScript("OnHide", function(self) self.drag = nil self:SetScript("OnUpdate", nil) end)
+    scrollBar:Hide()
+    Panel.scrollBar = scrollBar
+end
+
+UpdateScrollBar = function()
+    if not scrollBar then return end
+    local key = Panel.CurrentPage()
+    local max = key and MaxScroll(key) or 0
+    if max <= 0 or turn or viewH <= 0 then scrollBar:Hide() return end
+    scrollBar:ClearAllPoints()
+    scrollBar:SetPoint("TOPRIGHT", view, "TOPRIGHT", -PAD + 4, -2)
+    scrollBar:SetHeight(math.max(1, viewH - 4))
+    local track = viewH - 4
+    local thumbH = math.max(18, track * viewH / (pageHeights[key] or viewH))
+    local y = (scroll[key] or 0) / max * (track - thumbH)
+    scrollBar.thumb:SetHeight(thumbH)
+    scrollBar.thumb:ClearAllPoints()
+    scrollBar.thumb:SetPoint("TOP", scrollBar, "TOP", 0, -y)
+    scrollBar:Show()
+end
+
 local function Build()
     anchor = CreateFrame("Frame", "SessionLedgerAnchor", UIParent)
     anchor:SetSize(WIDTH, 200)
@@ -771,10 +905,17 @@ local function Build()
     panel:EnableMouse(true) -- tooltips on rows; it only takes the mouse while it's out
     -- the wheel turns pages; the panel only takes it while it's out, so it never takes camera zoom
     if panel.EnableMouseWheel then panel:EnableMouseWheel(true) end
-    panel:SetScript("OnMouseWheel", function(_, delta) Panel.Turn(delta < 0 and 1 or -1) end)
+    panel:SetScript("OnMouseWheel", function(_, delta) Panel.OnWheel(delta) end)
     if panel.SetClipsChildren then panel:SetClipsChildren(true) end -- pages slide inside it
     panel:Hide()
     Panel.frame = panel
+
+    -- the pages scroll in this window; what's past its top or bottom isn't drawn
+    view = CreateFrame("Frame", nil, panel)
+    view:SetHeight(1)
+    if view.SetClipsChildren then view:SetClipsChildren(true) end
+    Panel.view = view
+    BuildScrollBar()
 
     title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", PAD + 2, -PAD + 1)

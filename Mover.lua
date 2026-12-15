@@ -113,6 +113,9 @@ function Mover:UpdateGuides()
         box.label:SetPoint("BOTTOM", box, "TOP", 0, 10)
         box.where:SetPoint("BOTTOM", box.label, "TOP", 0, 2)
     end
+    box.heightGrip:ClearAllPoints()
+    if e == "BOTTOM" then box.heightGrip:SetPoint("CENTER", box, "TOP", 0, -4)
+    else box.heightGrip:SetPoint("CENTER", box, "BOTTOM", 0, 4) end
     ns.Panel.Place()
 end
 
@@ -212,6 +215,39 @@ local function CreateBox()
     grip:SetScript("OnMouseDown", function() Mover:Select() StartResize() end)
     grip:SetScript("OnMouseUp", StopResize)
     grip:SetScript("OnHide", StopResize)
+    -- the height handle: a bar on the edge that's free to move (the bottom, or the top when
+    -- it's attached to the bottom of the screen). Drag it to set the most room it may take.
+    box.heightGrip = CreateFrame("Button", nil, box)
+    box.heightGrip:SetSize(60, 10)
+    box.heightGrip.tex = box.heightGrip:CreateTexture(nil, "OVERLAY")
+    box.heightGrip.tex:SetAllPoints()
+    box.heightGrip.tex:SetColorTexture(1, 0.82, 0, 0.6)
+    box.heightGrip:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    box.heightGrip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Height: " .. ns.Panel.MaxHeight())
+        GameTooltip:AddLine("Drag to set the most room it takes. Longer pages scroll.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    box.heightGrip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    box.heightGrip:SetScript("OnMouseDown", function(self)
+        Mover:Select()
+        local es = anchor:GetEffectiveScale()
+        local _, y = GetCursorPosition()
+        self.start = { y = y / es, h = ns.Panel.MaxHeight() }
+        self:SetScript("OnUpdate", function(me)
+            local _, cy = GetCursorPosition()
+            cy = cy / es
+            local grow = (ns.Panel.edge == "BOTTOM") and (cy - me.start.y) or (me.start.y - cy)
+            local h = math.floor((me.start.h + grow) / 10 + 0.5) * 10
+            h = Clamp(h, ns.Panel.MIN_HEIGHT, ns.Panel.MAX_HEIGHT)
+            if h ~= ns.Panel.MaxHeight() then ns:Set("maxHeight", h) end
+            if GameTooltip:IsOwned(me) then GameTooltip:SetText("Height: " .. h) GameTooltip:Show() end
+        end)
+    end)
+    box.heightGrip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    box.heightGrip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+
     box:SetScript("OnHide", function()
         if box.dragging then anchor:StopMovingOrSizing() box.dragging = false end
         box:SetScript("OnUpdate", nil)
@@ -224,7 +260,7 @@ end
 ---------------------------------------------------------------------------
 local function CreateDialog()
     dialog = CreateFrame("Frame", "SessionLedgerEditDialog", UIParent, "BackdropTemplate")
-    dialog:SetSize(340, 392)
+    dialog:SetSize(340, 434)
     dialog:SetFrameStrata("DIALOG")
     dialog:SetFrameLevel(box:GetFrameLevel() + 10)
     dialog:SetClampedToScreen(true)
@@ -257,40 +293,43 @@ local function CreateDialog()
     UI.Slider(r, dialog, "Size", x, -48, MIN_SCALE, MAX_SCALE, SCALE_STEP, "%.2f",
         function() return ns.db.scale end, function(v) ns:Set("scale", v) end, 300)
 
-    UI.Check(r, dialog, "Outside dungeons: show outdoor stats", x - 4, -90,
+    UI.Slider(r, dialog, "Height (taller pages scroll)", x, -90, ns.Panel.MIN_HEIGHT, ns.Panel.MAX_HEIGHT, 10, "%d",
+        function() return ns.Panel.MaxHeight() end, function(v) ns:Set("maxHeight", v) end, 300)
+
+    UI.Check(r, dialog, "Outside dungeons: show outdoor stats", x - 4, -132,
         function() return ns.db.outdoorView end, function(v) ns:Set("outdoorView", v) end)
-    UI.Check(r, dialog, "In dungeons: add the Outdoors page", x - 4, -110,
+    UI.Check(r, dialog, "In dungeons: add the Outdoors page", x - 4, -152,
         function() return ns.db.dungeonBoth end, function(v) ns:Set("dungeonBoth", v) end)
-    Label("Attach to", -132)
-    UI.Cycler(r, dialog, x + 80, -128, 220, function() return Mover.EDGES end,
+    Label("Attach to", -174)
+    UI.Cycler(r, dialog, x + 80, -170, 220, function() return Mover.EDGES end,
         function() return ns.db.edge end,
         function(v)
             ns:Set("edge", v)
             if v ~= "auto" then ns.Panel.DockTo(v) end
         end)
-    Label("Tab at", -162)
-    UI.Choice(r, dialog, x + 80, -158, 71, Mover.TAB_POSITIONS,
+    Label("Tab at", -204)
+    UI.Choice(r, dialog, x + 80, -200, 71, Mover.TAB_POSITIONS,
         function() return ns.db.tabPosition end, function(v) ns:Set("tabPosition", v) end)
 
-    UI.Check(r, dialog, "Show the tab on the edge", x - 4, -188,
+    UI.Check(r, dialog, "Show the tab on the edge", x - 4, -230,
         function() return ns.db.showTab end, function(v) ns:Set("showTab", v) end)
-    UI.Check(r, dialog, "Slide out when the mouse touches the edge", x - 4, -212,
+    UI.Check(r, dialog, "Slide out when the mouse touches the edge", x - 4, -254,
         function() return ns.db.hoverOpen end, function(v) ns:Set("hoverOpen", v) end)
-    UI.Check(r, dialog, "Keep it open (don't slide away)", x - 4, -236,
+    UI.Check(r, dialog, "Keep it open (don't slide away)", x - 4, -278,
         function() return ns.db.pinned end, function(v) ns:Set("pinned", v) end)
-    UI.Check(r, dialog, "Snap (hold Shift to place freely)", x - 4, -260,
+    UI.Check(r, dialog, "Snap (hold Shift to place freely)", x - 4, -302,
         function() return ns.db.snap end, function(v) ns:Set("snap", v) end)
 
-    UI.Button(dialog, "Preview the slide", x, -294, 300, function() ns.Panel.PreviewSlide() end)
-    UI.Button(dialog, "Pages", x, -324, 95, function() ns:OpenPagesOptions() end)
-    UI.Button(dialog, "What's shown", x + 102, -324, 96, function() ns:OpenDisplayOptions() end)
-    UI.Button(dialog, "History", x + 205, -324, 95, function() ns.History:Show() end)
-    UI.Button(dialog, "Reset position", x, -354, 145, function()
+    UI.Button(dialog, "Preview the slide", x, -336, 300, function() ns.Panel.PreviewSlide() end)
+    UI.Button(dialog, "Pages", x, -366, 95, function() ns:OpenPagesOptions() end)
+    UI.Button(dialog, "What's shown", x + 102, -366, 96, function() ns:OpenDisplayOptions() end)
+    UI.Button(dialog, "History", x + 205, -366, 95, function() ns.History:Show() end)
+    UI.Button(dialog, "Reset position", x, -396, 145, function()
         local d = ns.DEFAULTS.point
         ns:Set("edge", "auto")
         ns:SavePoint({ d[1], d[2], d[3], d[4] })
     end)
-    UI.Button(dialog, "More options", x + 155, -354, 145, function() ns:OpenOptions() end)
+    UI.Button(dialog, "More options", x + 155, -396, 145, function() ns:OpenOptions() end)
 end
 
 function Mover:PlaceDialog()

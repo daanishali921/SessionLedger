@@ -31,6 +31,7 @@ ns.DEFAULTS = {
     historySize = 50,       -- dungeon runs and outdoor sessions kept for the history window
     sections  = {},         -- [section key] = false to hide it
     rows      = {},         -- ["section.row"] = false to hide one line
+    maxHeight = 420,        -- the drawer never grows taller than this; longer pages scroll inside it
     showTitle = true,       -- the "SessionLedger" title and lock at the top
     showTab   = true,       -- the small tab on the screen edge (the edge still works without it)
     hoverOpen = true,       -- slide out when the mouse touches the edge (off: only the tab, a key or /sledger toggle)

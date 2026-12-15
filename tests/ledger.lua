@@ -964,6 +964,51 @@ check(ns.Panel.anchor:GetHeight() == h1, "the panel's height doesn't change from
 local tallest = 0
 for _, k in ipairs(ns.Panel.Pages()) do tallest = math.max(tallest, ns.Panel.PageHeight(k)) end
 check(h1 == 10 + 20 + 6 + tallest + 10 + 28, "it's the tallest page's height, plus the title and page bar")
+print("A height limit, and the wheel like a book")
+ns:Set("maxHeight", 160)
+ns.Panel.Refresh()
+check(ns.Panel.anchor:GetHeight() == 160, "never taller than the height set: " .. ns.Panel.anchor:GetHeight())
+-- find a page that doesn't fit, and start on it
+local longPage
+for _, k in ipairs(ns.Panel.Pages()) do if ns.Panel.MaxScroll(k) > 0 then longPage = k break end end
+check(longPage ~= nil, "a page that doesn't fit: " .. tostring(longPage))
+ns.Panel.ShowPage(longPage) for _ = 1, 5 do ns.Panel.Step(0.05) end
+ns.Panel.Refresh()
+check(ns.Panel.Scroll() == 0 and ns.Panel.scrollBar.shown, "it opens at the top, with a scroll bar")
+Advance(1)
+ns.Panel.Wheel(-1)
+check(ns.Panel.CurrentPage() == longPage and ns.Panel.Scroll() > 0, "wheel down: it scrolls, same page")
+for _ = 1, 40 do ns.Panel.Wheel(-1) end
+check(ns.Panel.CurrentPage() == longPage and ns.Panel.Scroll() == ns.Panel.MaxScroll(), "spinning fast: it stops at the end of the page")
+Advance(0.5)
+ns.Panel.Wheel(-1)
+local nextPage = ns.Panel.CurrentPage()
+check(nextPage ~= longPage, "a moment later, one more notch turns the page")
+for _ = 1, 5 do ns.Panel.Step(0.05) end
+check(ns.Panel.Scroll() == 0, "the next page opens at its top")
+Advance(1)
+ns.Panel.Wheel(1)
+if ns.Panel.MaxScroll() > 0 then Advance(1) for _ = 1, 40 do ns.Panel.Wheel(1) end Advance(1) ns.Panel.Wheel(1) end
+for _ = 1, 5 do ns.Panel.Step(0.05) end
+check(ns.Panel.CurrentPage() == longPage and ns.Panel.Scroll() == ns.Panel.MaxScroll(), "turning back with the wheel opens the page at its end, like a book")
+IsShiftKeyDown = function() return true end
+ns.Panel.Wheel(-1)
+check(ns.Panel.CurrentPage() ~= longPage, "Shift + wheel turns at once, wherever you are on the page")
+IsShiftKeyDown = nil
+for _ = 1, 5 do ns.Panel.Step(0.05) end
+ns.Mover:Show("editmode")
+ns:Set("maxHeight", 300)
+ns.Panel.Refresh()
+check(ns.Panel.anchor:GetHeight() == 300, "in Edit Mode it shows the whole space it's given")
+ns.Mover:Hide()
+ns:Set("maxHeight", 1000)
+ns.Panel.Refresh()
+check(ns.Panel.anchor:GetHeight() < 1000 and not ns.Panel.scrollBar.shown, "with room to spare it's only as tall as its pages, no scroll bar")
+ns:Set("maxHeight", 5)
+check(ns.Panel.MaxHeight() == 160, "a height below the least is raised to it")
+ns:Set("maxHeight", 1000)
+ns.Panel.Refresh()
+
 -- remembering the page
 ns.Panel.ShowPage("login")
 for _ = 1, 5 do ns.Panel.Step(0.05) end
